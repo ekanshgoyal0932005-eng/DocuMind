@@ -1,0 +1,40 @@
+﻿# Python dependencies and virtual environments
+node_modules/
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+
+# Coverage and test outputs
+.coverage
+.coverage.*
+htmlcov/
+playwright-report/
+test-results/
+
+# Builds and generated files
+frontend/dist/
+frontend/.vite/
+*.tsbuildinfo
+backend/storage/
+backend/uploads/
+*.log
+
+# Environment and secrets
+.env
+.env.local
+.env.*.local
+frontend/.env
+frontend/.env.local
+backend/.env
+
+# OS and IDE
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
