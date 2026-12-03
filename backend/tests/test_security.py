@@ -465,7 +465,7 @@ def test_get_current_user_rejects_unsafe_production_config():
     assert exc.value.detail == "Unsafe authentication configuration."
 
 
-def test_get_current_user_development_header_fallback():
+def test_get_current_user_ignores_development_header():
     settings = make_settings(
         allow_dev_auth_fallback=True,
         dev_user_id="default-user",
@@ -480,7 +480,7 @@ def test_get_current_user_development_header_fallback():
         )
     )
 
-    assert result.user_id == "header-user"
+    assert result.user_id == "default-user"
     assert result.email == "default@example.com"
     assert result.full_name == "Demo User"
 

@@ -37,11 +37,12 @@ services:
     ports:
       - "8000:8000"
     env_file:
-      - .env
+      - path: .env
+        required: false
     environment:
-      - MONGODB_URI=mongodb://mongodb:27017
-      - QDRANT_URL=http://qdrant:6333
-      - LOCAL_STORAGE_PATH=/app/storage
+      MONGODB_URI: mongodb://mongodb:27017
+      QDRANT_URL: http://qdrant:6333
+      LOCAL_STORAGE_PATH: /app/storage
     volumes:
       - backend_storage:/app/storage
     depends_on:
@@ -56,8 +57,10 @@ services:
       context: ./frontend
       dockerfile: Dockerfile
       args:
-        - VITE_CLERK_PUBLISHABLE_KEY=${VITE_CLERK_PUBLISHABLE_KEY:-}
-        - VITE_API_BASE_URL=${VITE_API_BASE_URL:-http://localhost:8000/api/v1}
+        VITE_CLERK_PUBLISHABLE_KEY: ${VITE_CLERK_PUBLISHABLE_KEY:-}
+        # The frontend nginx container proxies /api/* to the backend service.
+        # Keep this relative so it works on localhost and remote hosts.
+        VITE_API_BASE_URL: /api/v1
     container_name: documind-frontend
     restart: unless-stopped
     ports:

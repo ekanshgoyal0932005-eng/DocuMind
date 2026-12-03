@@ -750,6 +750,36 @@ async def test_stream_answer_generates_and_saves_answer(service, db):
 
 
 @pytest.mark.asyncio
+async def test_stream_answer_ignores_client_selected_model(service, db):
+    db.chat_threads.find_one.return_value = make_thread()
+    service._retrieve_context = AsyncMock(return_value=[])
+
+    captured_kwargs = {}
+
+    async def capture_stream(**kwargs):
+        captured_kwargs.update(kwargs)
+        yield "Generated answer."
+
+    service.ai.stream_complete = capture_stream
+
+    events = [
+        event
+        async for event in service.stream_answer(
+            user_id="user_1",
+            thread_id="thread_1",
+            req=AskRequest(
+                question="What is Python?",
+                model="attacker/custom-model",
+            ),
+        )
+    ]
+
+    assert events[-1]["event"] == "done"
+    assert captured_kwargs["model"] == "test-model"
+    assert captured_kwargs["model"] != "attacker/custom-model"
+
+
+@pytest.mark.asyncio
 async def test_stream_answer_rejects_empty_question(service, db):
     db.chat_threads.find_one.return_value = make_thread()
 

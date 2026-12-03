@@ -106,7 +106,6 @@ def verify_clerk_token(token: str, settings: Settings) -> CurrentUser:
             detail="Session token has expired.",
         ) from exc
 
-    # Catch JWKS/network failures before the broader PyJWTError handler.
     except (PyJWKClientConnectionError, TimeoutError, OSError) as exc:
         logger.error(
             "Authentication JWKS service unavailable: %s",
@@ -142,7 +141,6 @@ async def get_current_user(
 ) -> CurrentUser:
     """FastAPI dependency returning the authenticated user."""
 
-    # Never allow development authentication in production.
     if settings.app_env.lower() == "production":
         if settings.allow_dev_auth_fallback:
             raise HTTPException(
@@ -150,20 +148,16 @@ async def get_current_user(
                 detail="Unsafe authentication configuration.",
             )
 
-    # If a Bearer token is supplied, it must be valid.
-    # Never fall back to a demo user after token verification fails.
     if credentials and credentials.credentials:
         return verify_clerk_token(credentials.credentials, settings)
 
-    # Explicit local development fallback.
     if (
         settings.allow_dev_auth_fallback
         and settings.app_env.lower() != "production"
     ):
-        header_user = request.headers.get("X-Dev-User-Id")
-        user_id = header_user or settings.dev_user_id
+        user_id = settings.dev_user_id.strip()
 
-        if not user_id.strip():
+        if not user_id:
             raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED,
                 detail="Development user ID is not configured.",

@@ -283,7 +283,6 @@ class RagService:
                 if not matched_terms:
                     continue
 
-                # Rank pages using both term coverage and occurrence count.
                 coverage = len(matched_terms) / len(terms)
                 frequency = sum(
                     lower_text.count(term) for term in matched_terms
@@ -605,8 +604,11 @@ class RagService:
             citations=citations,
         )
 
+        # Always use the server-configured model. Never trust a model
+        # identifier supplied by the client request.
+        target_model = self.ai.settings.primary_llm_model
+
         chunks_text: list[str] = []
-        target_model = req.model or self.ai.settings.primary_llm_model
 
         try:
             async for delta in self.ai.stream_complete(
