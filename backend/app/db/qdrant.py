@@ -72,6 +72,20 @@ class QdrantManager:
                     distance=models.Distance.COSINE,
                 ),
             )
+        else:
+            get_collection = getattr(self.client, "get_collection", None)
+            if callable(get_collection):
+                info = await get_collection(self.collection_name)
+                vectors_cfg = getattr(getattr(getattr(info, "config", None), "params", None), "vectors", None)
+                existing_size = getattr(vectors_cfg, "size", None)
+                if existing_size is None and isinstance(vectors_cfg, dict) and vectors_cfg:
+                    first_cfg = next(iter(vectors_cfg.values()))
+                    existing_size = getattr(first_cfg, "size", None)
+                if isinstance(existing_size, int) and existing_size != self.vector_size:
+                    raise RuntimeError(
+                        f"Qdrant collection '{self.collection_name}' vector size ({existing_size}) "
+                        f"does not match configured embedding dimension ({self.vector_size})."
+                    )
 
         for field_name in (
             "user_id",

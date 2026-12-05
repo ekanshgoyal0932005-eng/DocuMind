@@ -15,7 +15,9 @@ const config: Config = {
         input: "hsl(var(--input))",
         ring: "hsl(var(--ring))",
         background: "hsl(var(--background))",
+        surface: "hsl(var(--surface))",
         foreground: "hsl(var(--foreground))",
+        cyanaccent: "hsl(var(--cyan))",
         primary: {
           DEFAULT: "hsl(var(--primary))",
           foreground: "hsl(var(--primary-foreground))",
@@ -51,8 +53,8 @@ const config: Config = {
         sm: "calc(var(--radius) - 4px)",
       },
       boxShadow: {
-        subtle: "0 1px 2px 0 rgb(0 0 0 / 0.04)",
-        elevated: "0 8px 24px -4px rgb(0 0 0 / 0.08), 0 2px 6px -1px rgb(0 0 0 / 0.04)",
+        subtle: "0 1px 2px 0 rgb(0 0 0 / 0.14)",
+        elevated: "0 10px 28px -6px rgb(0 0 0 / 0.32), 0 2px 8px -2px rgb(0 0 0 / 0.18)",
       },
     },
   },

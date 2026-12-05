@@ -1,10 +1,10 @@
-
 from __future__ import annotations
 
+import inspect
 import logging
 import re
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from fastapi import HTTPException, status
@@ -12,12 +12,16 @@ from motor.motor_asyncio import AsyncIOMotorDatabase
 from pymongo.errors import DuplicateKeyError
 
 from app.models.schemas import (
+    ActivityLogOut,
+    DailyActivityPoint,
     DashboardStatsOut,
     DocumentOut,
+    RadarSummaryOut,
     WorkspaceCreate,
     WorkspaceOut,
     WorkspaceUpdate,
 )
+from app.services.activity_service import record_activity
 
 logger = logging.getLogger(__name__)
 
@@ -51,9 +55,19 @@ def _doc_to_out(doc: dict[str, Any]) -> DocumentOut:
         ocr_applied=doc.get("ocr_applied", False),
         summary=doc.get("summary"),
         entities=doc.get("entities"),
+        last_accessed_at=doc.get("last_accessed_at"),
         created_at=doc["created_at"],
         updated_at=doc["updated_at"],
     )
+
+
+async def _collect_async_cursor(cursor: Any) -> list[dict[str, Any]]:
+    if cursor is None or not hasattr(cursor, "__aiter__"):
+        return []
+    try:
+        return [item async for item in cursor]
+    except TypeError:
+        return []
 
 
 class WorkspaceService:
@@ -100,7 +114,6 @@ class WorkspaceService:
             return self._to_out(payload, 0)
 
         except DuplicateKeyError:
-            # Another request may have created the default workspace.
             existing = await self.db.workspaces.find_one(
                 {
                     "user_id": user_id,
@@ -160,6 +173,15 @@ class WorkspaceService:
         }
 
         await self.db.workspaces.insert_one(payload)
+        await record_activity(
+            self.db,
+            user_id=user_id,
+            workspace_id=ws_id,
+            category="workspace",
+            action="workspace_created",
+            title=f'Created workspace "{payload["name"]}"',
+            description=payload["description"],
+        )
 
         return self._to_out(payload, 0)
 
@@ -235,8 +257,6 @@ class WorkspaceService:
             "workspace_id": workspace_id,
         }
 
-        # Aggregate dashboard metrics in MongoDB instead of loading
-        # every document into application memory.
         pipeline = [
             {"$match": query},
             {
@@ -319,11 +339,130 @@ class WorkspaceService:
             .sort("created_at", -1)
             .limit(6)
         )
+        recent_docs_raw = await _collect_async_cursor(recent_cursor)
+        recent_documents = [_doc_to_out(document) for document in recent_docs_raw]
 
-        recent_documents = [
-            _doc_to_out(document)
-            async for document in recent_cursor
+        # Derive real breakdown & daily activity from workspace collections
+        all_docs_raw = await _collect_async_cursor(self.db.documents.find(query))
+        if not all_docs_raw:
+            all_docs_raw = recent_docs_raw
+
+        file_type_breakdown: dict[str, int] = {"pdf": 0, "docx": 0}
+        for d in all_docs_raw:
+            ft = str(d.get("file_type", "")).lower()
+            if ft in file_type_breakdown:
+                file_type_breakdown[ft] += 1
+
+        status_breakdown = {
+            "ready": ready_documents,
+            "processing": processing_documents,
+            "failed": failed_documents,
+        }
+
+        recently_accessed_raw = sorted(
+            all_docs_raw,
+            key=lambda d: (
+                d.get("last_accessed_at") or d.get("updated_at") or d.get("created_at")
+            ),
+            reverse=True,
+        )[:5]
+        recently_accessed_documents = [_doc_to_out(d) for d in recently_accessed_raw]
+
+        # 7-day activity series from real timestamps
+        today = datetime.now(UTC).date()
+        day_buckets: dict[str, dict[str, int]] = {}
+        day_order: list[tuple[str, str]] = []
+        for offset in range(6, -1, -1):
+            day = today - timedelta(days=offset)
+            key = day.isoformat()
+            day_order.append((key, day.strftime("%a")))
+            day_buckets[key] = {"uploads": 0, "ai_interactions": 0}
+
+        for d in all_docs_raw:
+            created = d.get("created_at")
+            if isinstance(created, datetime):
+                k = created.date().isoformat()
+                if k in day_buckets:
+                    day_buckets[k]["uploads"] += 1
+
+        chat_col = getattr(self.db, "chat_messages", None)
+        if chat_col is not None and hasattr(chat_col, "find"):
+            chat_rows = await _collect_async_cursor(chat_col.find(query))
+            for msg in chat_rows:
+                created = msg.get("created_at")
+                if isinstance(created, datetime):
+                    k = created.date().isoformat()
+                    if k in day_buckets:
+                        day_buckets[k]["ai_interactions"] += 1
+
+        daily_activity = [
+            DailyActivityPoint(
+                date=key,
+                label=label,
+                uploads=day_buckets[key]["uploads"],
+                ai_interactions=day_buckets[key]["ai_interactions"],
+            )
+            for key, label in day_order
         ]
+
+        # Recent activity logs
+        recent_activity: list[ActivityLogOut] = []
+        activity_col = getattr(self.db, "activity_logs", None)
+        if activity_col is not None and hasattr(activity_col, "find"):
+            act_cursor = (
+                activity_col.find(query)
+                .sort("created_at", -1)
+                .limit(8)
+            )
+            act_rows = await _collect_async_cursor(act_cursor)
+            recent_activity = [
+                ActivityLogOut(
+                    id=str(item["_id"]),
+                    workspace_id=item["workspace_id"],
+                    category=item["category"],
+                    action=item["action"],
+                    title=item["title"],
+                    description=item.get("description", ""),
+                    document_id=item.get("document_id"),
+                    document_title=item.get("document_title"),
+                    created_at=item["created_at"],
+                )
+                for item in act_rows
+            ]
+
+        # Latest Knowledge Impact Radar summary
+        radar_summary: RadarSummaryOut | None = None
+        radar_col = getattr(self.db, "radar_scans", None)
+        if radar_col is not None and callable(getattr(radar_col, "find_one", None)):
+            scan_res = radar_col.find_one(query, sort=[("created_at", -1)])
+            latest_scan = await scan_res if inspect.isawaitable(scan_res) else None
+            if isinstance(latest_scan, dict) and "_id" in latest_scan:
+                signals = latest_scan.get("signals") or []
+                radar_summary = RadarSummaryOut(
+                    scan_id=str(latest_scan["_id"]),
+                    overall_score=int(latest_scan.get("overall_score", 0)),
+                    signal_count=len(signals),
+                    high_impact_count=sum(
+                        1 for s in signals if s.get("severity") == "high"
+                    ),
+                    connection_count=len(latest_scan.get("connections") or []),
+                    scanned_documents=int(latest_scan.get("scanned_documents", 0)),
+                    headline=str(latest_scan.get("headline", "")),
+                    created_at=latest_scan["created_at"],
+                )
+
+        # AI Insights synthesized from actual workspace summaries & topics
+        ai_insights: list[str] = []
+        for d in all_docs_raw:
+            summary = d.get("summary")
+            if isinstance(summary, dict):
+                points = summary.get("key_points") or []
+                if points:
+                    ai_insights.append(f"{d['title']}: {points[0]}")
+                elif summary.get("overview"):
+                    ai_insights.append(f"{d['title']}: {summary['overview']}")
+            if len(ai_insights) >= 4:
+                break
 
         return DashboardStatsOut(
             total_documents=total_documents,
@@ -335,6 +474,13 @@ class WorkspaceService:
             total_chat_messages=total_chat_messages,
             total_summaries=int(metrics["total_summaries"]),
             recent_documents=recent_documents,
+            recently_accessed_documents=recently_accessed_documents,
+            recent_activity=recent_activity,
+            file_type_breakdown=file_type_breakdown,
+            status_breakdown=status_breakdown,
+            daily_activity=daily_activity,
+            radar_summary=radar_summary,
+            ai_insights=ai_insights,
         )
 
     @staticmethod

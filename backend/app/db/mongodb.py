@@ -1,6 +1,7 @@
 
 from __future__ import annotations
 
+import inspect
 import logging
 from typing import Any
 
@@ -122,6 +123,31 @@ class MongoManager:
                 ("document_id", ASCENDING),
             ]
         )
+
+        # Activity logs and Knowledge Impact Radar scans (safe with partial test mocks).
+        for collection_name, keys in (
+            (
+                "activity_logs",
+                [
+                    ("user_id", ASCENDING),
+                    ("workspace_id", ASCENDING),
+                    ("created_at", DESCENDING),
+                ],
+            ),
+            (
+                "radar_scans",
+                [
+                    ("user_id", ASCENDING),
+                    ("workspace_id", ASCENDING),
+                    ("created_at", DESCENDING),
+                ],
+            ),
+        ):
+            collection = getattr(self.db, collection_name, None)
+            if collection is not None:
+                res = collection.create_index(keys)
+                if inspect.isawaitable(res):
+                    await res
 
         logger.info("MongoDB indexes initialized successfully.")
 

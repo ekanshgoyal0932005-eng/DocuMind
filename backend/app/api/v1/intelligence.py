@@ -6,6 +6,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Path, Query
 
 from app.api.deps import get_intelligence_service
+from app.core.rate_limit import require_rate_limit
 from app.core.security import CurrentUser, get_current_user
 from app.models.schemas import (
     CompareRequest,
@@ -35,6 +36,7 @@ QuizId = Annotated[
 @router.post(
     "/documents/{document_id}/summarize",
     response_model=DocumentSummary,
+    dependencies=[Depends(require_rate_limit("intelligence_summarize", ai_endpoint=True))],
 )
 async def summarize_document(
     document_id: DocumentId,
@@ -50,6 +52,7 @@ async def summarize_document(
 @router.post(
     "/documents/{document_id}/entities",
     response_model=EntityExtraction,
+    dependencies=[Depends(require_rate_limit("intelligence_entities", ai_endpoint=True))],
 )
 async def extract_entities(
     document_id: DocumentId,
@@ -62,7 +65,11 @@ async def extract_entities(
     )
 
 
-@router.post("/compare", response_model=ComparisonOut)
+@router.post(
+    "/compare",
+    response_model=ComparisonOut,
+    dependencies=[Depends(require_rate_limit("intelligence_compare", ai_endpoint=True))],
+)
 async def compare_documents(
     payload: CompareRequest,
     user: Annotated[CurrentUser, Depends(get_current_user)],
@@ -93,7 +100,11 @@ async def list_comparisons(
     )
 
 
-@router.post("/quizzes", response_model=QuizOut)
+@router.post(
+    "/quizzes",
+    response_model=QuizOut,
+    dependencies=[Depends(require_rate_limit("intelligence_quiz", ai_endpoint=True))],
+)
 async def generate_quiz(
     payload: QuizGenerateRequest,
     user: Annotated[CurrentUser, Depends(get_current_user)],

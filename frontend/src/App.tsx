@@ -1,4 +1,3 @@
-
 import { useEffect } from "react";
 import {
   ClerkProvider,
@@ -20,12 +19,14 @@ import { Toaster } from "sonner";
 import { AppShell } from "@/components/layout/AppShell";
 import { ThemeProvider } from "@/components/layout/ThemeProvider";
 import { isClerkConfigured } from "@/lib/auth";
+import { ActivityPage } from "@/pages/ActivityPage";
 import { AuthPage } from "@/pages/AuthPage";
 import { ChatPage } from "@/pages/ChatPage";
 import { ComparePage } from "@/pages/ComparePage";
 import { DashboardPage } from "@/pages/DashboardPage";
 import { DocumentsPage } from "@/pages/DocumentsPage";
 import { DocumentWorkbenchPage } from "@/pages/DocumentWorkbenchPage";
+import { RadarPage } from "@/pages/RadarPage";
 import { SearchPage } from "@/pages/SearchPage";
 import { SettingsPage } from "@/pages/SettingsPage";
 
@@ -53,15 +54,8 @@ function ClerkQueryCacheSync() {
 function ProtectedRoutes() {
   return (
     <Routes>
-      <Route
-        path="/sign-in/*"
-        element={<AuthPage mode="sign-in" />}
-      />
-
-      <Route
-        path="/sign-up/*"
-        element={<AuthPage mode="sign-up" />}
-      />
+      <Route path="/sign-in/*" element={<AuthPage mode="sign-in" />} />
+      <Route path="/sign-up/*" element={<AuthPage mode="sign-up" />} />
 
       <Route
         path="/"
@@ -90,6 +84,8 @@ function ProtectedRoutes() {
         <Route path="chat" element={<ChatPage />} />
         <Route path="compare" element={<ComparePage />} />
         <Route path="search" element={<SearchPage />} />
+        <Route path="radar" element={<RadarPage />} />
+        <Route path="activity" element={<ActivityPage />} />
         <Route path="settings" element={<SettingsPage />} />
       </Route>
 
@@ -103,7 +99,7 @@ export function App() {
     import.meta.env.VITE_CLERK_PUBLISHABLE_KEY || "";
 
   const content = (
-    <ThemeProvider defaultTheme="system">
+    <ThemeProvider defaultTheme="dark">
       <QueryClientProvider client={queryClient}>
         <BrowserRouter>
           <ProtectedRoutes />

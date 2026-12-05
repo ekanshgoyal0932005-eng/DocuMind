@@ -1,11 +1,14 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 import math
 import os
 import re
+import time
+from collections import deque
 from collections.abc import AsyncIterator
 from typing import Any
 
@@ -71,9 +74,6 @@ class AIService:
             "timeout": timeout,
         }
 
-        # Current Gemini model configuration in LiteLLM rejects
-        # temperature for gemini-3.5-flash-lite.
-        # Omit it for Gemini rather than breaking generation.
         if self._provider_for_model(model) != "gemini":
             kwargs["temperature"] = temperature
 
@@ -111,18 +111,89 @@ class AIService:
         self._require_key(model)
 
         vectors: list[list[float]] = []
-        batch_size = 32
         expected_dimension = self.settings.embedding_dimension
 
-        for i in range(0, len(texts), batch_size):
-            batch = texts[i : i + batch_size]
+        token_budget = 24000
+        max_batch_tokens = 6000
+        max_batch_size = 32
+        window_seconds = 60.0
 
-            response = await litellm.aembedding(
-                model=model,
-                input=batch,
-                dimensions=expected_dimension,
-                timeout=30,
+        usage: deque[tuple[float, int]] = deque()
+        batches: list[list[str]] = []
+        current_batch: list[str] = []
+        current_tokens = 0
+
+        for text in texts:
+            estimated_tokens = max(1, math.ceil(len(text) / 2))
+
+            if estimated_tokens > max_batch_tokens:
+                raise RuntimeError(
+                    "A document chunk exceeds the safe embedding batch size."
+                )
+
+            if current_batch and (
+                len(current_batch) >= max_batch_size
+                or current_tokens + estimated_tokens > max_batch_tokens
+            ):
+                batches.append(current_batch)
+                current_batch = []
+                current_tokens = 0
+
+            current_batch.append(text)
+            current_tokens += estimated_tokens
+
+        if current_batch:
+            batches.append(current_batch)
+
+        for batch in batches:
+            batch_tokens = sum(
+                max(1, math.ceil(len(text) / 2))
+                for text in batch
             )
+
+            while True:
+                now = time.monotonic()
+
+                while usage and now - usage[0][0] >= window_seconds:
+                    usage.popleft()
+
+                used_tokens = sum(tokens for _, tokens in usage)
+
+                if used_tokens + batch_tokens <= token_budget:
+                    break
+
+                wait_time = max(
+                    1.0,
+                    window_seconds - (now - usage[0][0]) + 1.0,
+                )
+
+                logger.info(
+                    "Embedding quota pacing: waiting %.1f seconds.",
+                    wait_time,
+                )
+                await asyncio.sleep(wait_time)
+
+            for attempt in range(3):
+                try:
+                    response = await litellm.aembedding(
+                        model=model,
+                        input=batch,
+                        dimensions=expected_dimension,
+                        timeout=30,
+                    )
+                    break
+
+                except litellm.RateLimitError:
+                    if attempt == 2:
+                        raise
+
+                    wait_time = 60 * (attempt + 1)
+
+                    logger.warning(
+                        "Embedding rate limit reached. Retrying in %s seconds.",
+                        wait_time,
+                    )
+                    await asyncio.sleep(wait_time)
 
             batch_vectors = [
                 list(item["embedding"])
@@ -149,6 +220,7 @@ class AIService:
                     )
 
             vectors.extend(batch_vectors)
+            usage.append((time.monotonic(), batch_tokens))
 
         return vectors
 

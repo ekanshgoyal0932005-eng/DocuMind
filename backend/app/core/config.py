@@ -1,4 +1,3 @@
-
 from functools import lru_cache
 from pathlib import Path
 from typing import Literal
@@ -6,12 +5,15 @@ from typing import Literal
 from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+BACKEND_DIR = Path(__file__).resolve().parents[2]
+ROOT_DIR = BACKEND_DIR.parent
+
 
 class Settings(BaseSettings):
     """Application settings loaded from environment variables."""
 
     model_config = SettingsConfigDict(
-        env_file=(".env", "../.env"),
+        env_file=(str(BACKEND_DIR / ".env"), str(ROOT_DIR / ".env")),
         env_file_encoding="utf-8",
         extra="ignore",
         case_sensitive=False,
@@ -62,6 +64,11 @@ class Settings(BaseSettings):
     chunk_size_tokens: int = Field(default=450, ge=50, le=10000)
     chunk_overlap_tokens: int = Field(default=80, ge=0, le=9999)
     enable_ocr: bool = True
+
+    # Rate Limiting
+    rate_limit_enabled: bool = True
+    rate_limit_requests_per_minute: int = Field(default=90, ge=1, le=10000)
+    rate_limit_ai_per_minute: int = Field(default=30, ge=1, le=5000)
 
     @field_validator("local_storage_path", mode="before")
     @classmethod

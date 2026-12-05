@@ -13,10 +13,40 @@ from app.core.config import Settings
 from app.db.qdrant import QdrantManager
 from app.parsers import create_default_registry
 from app.parsers.chunker import chunk_document
+from app.services.activity_service import record_activity
 from app.services.ai_service import AIConfigurationError, AIService
 from app.services.intelligence_service import IntelligenceService
 
 logger = logging.getLogger(__name__)
+
+IN_PROGRESS_STATUSES = [
+    "uploaded",
+    "parsing",
+    "ocr",
+    "chunking",
+    "embedding",
+    "summarizing",
+]
+
+
+async def recover_stale_documents(db: AsyncIOMotorDatabase) -> int:
+    """Mark in-progress documents interrupted by a prior server shutdown so they can be reprocessed."""
+    result = await db.documents.update_many(
+        {"status": {"$in": IN_PROGRESS_STATUSES}},
+        {
+            "$set": {
+                "status": "failed",
+                "progress": 0,
+                "status_message": "Processing interrupted by server restart. Click Reprocess to retry.",
+                "error_message": "Interrupted during server restart.",
+                "updated_at": datetime.now(UTC),
+            }
+        },
+    )
+    count = int(getattr(result, "modified_count", 0))
+    if count:
+        logger.warning("Recovered %d interrupted document ingestion job(s) on startup.", count)
+    return count
 
 
 class IngestionService:
@@ -213,6 +243,21 @@ class IngestionService:
                 },
             )
 
+            await record_activity(
+                self.db,
+                user_id=user_id,
+                workspace_id=workspace_id,
+                category="processing",
+                action="document_ready",
+                title=f'Indexed "{title}"',
+                description=(
+                    f"{parsed.page_count} pages • {len(chunks)} chunks"
+                    + (" • OCR applied" if parsed.ocr_applied else "")
+                ),
+                document_id=document_id,
+                document_title=title,
+            )
+
         except Exception as exc:
             logger.exception("Ingestion failed for document %s", document_id)
 
@@ -224,6 +269,18 @@ class IngestionService:
                 extra={
                     "error_message": str(exc)[:500],
                 },
+            )
+
+            await record_activity(
+                self.db,
+                user_id=user_id,
+                workspace_id=workspace_id,
+                category="processing",
+                action="document_failed",
+                title=f'Processing failed for "{title}"',
+                description=str(exc)[:200],
+                document_id=document_id,
+                document_title=title,
             )
 
 

@@ -1,18 +1,19 @@
-
 from __future__ import annotations
 
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Path, status
+from fastapi import APIRouter, Depends, Path, Query, status
 
-from app.api.deps import get_workspace_service
+from app.api.deps import get_activity_service, get_workspace_service
 from app.core.security import CurrentUser, get_current_user
 from app.models.schemas import (
+    ActivityLogOut,
     DashboardStatsOut,
     WorkspaceCreate,
     WorkspaceOut,
     WorkspaceUpdate,
 )
+from app.services.activity_service import ActivityService
 from app.services.workspace_service import WorkspaceService
 
 router = APIRouter()
@@ -79,4 +80,26 @@ async def get_dashboard_stats(
     return await service.get_dashboard_stats(
         user.user_id,
         workspace_id,
+    )
+
+
+@router.get(
+    "/{workspace_id}/activity",
+    response_model=list[ActivityLogOut],
+)
+async def list_workspace_activity(
+    workspace_id: WorkspaceId,
+    user: Annotated[CurrentUser, Depends(get_current_user)],
+    workspaces: Annotated[WorkspaceService, Depends(get_workspace_service)],
+    activity: Annotated[ActivityService, Depends(get_activity_service)],
+    category: str | None = Query(default=None, max_length=32),
+    limit: int = Query(default=40, ge=1, le=100),
+) -> list[ActivityLogOut]:
+    """List chronological workspace activity logs."""
+    await workspaces.require_workspace(user.user_id, workspace_id)
+    return await activity.list_activity(
+        user_id=user.user_id,
+        workspace_id=workspace_id,
+        category=category,
+        limit=limit,
     )

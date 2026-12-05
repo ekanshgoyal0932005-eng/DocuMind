@@ -1,4 +1,3 @@
-
 from __future__ import annotations
 
 from datetime import datetime
@@ -17,6 +16,14 @@ DocumentStatus = Literal[
     "failed",
 ]
 FileType = Literal["pdf", "docx"]
+ActivityCategory = Literal[
+    "upload",
+    "processing",
+    "chat",
+    "intelligence",
+    "radar",
+    "workspace",
+]
 
 
 class StrictInputModel(BaseModel):
@@ -30,7 +37,7 @@ def validate_nonempty_ids(values: list[str]) -> list[str]:
 
 
 # ---------------------------------------------------------------------------
-# Workspaces & Dashboard
+# Workspaces, Activity & Dashboard
 # ---------------------------------------------------------------------------
 class WorkspaceCreate(StrictInputModel):
     name: str = Field(..., min_length=1, max_length=80)
@@ -54,6 +61,36 @@ class WorkspaceOut(BaseModel):
     updated_at: datetime
 
 
+class ActivityLogOut(BaseModel):
+    id: str
+    workspace_id: str
+    category: ActivityCategory
+    action: str
+    title: str
+    description: str = ""
+    document_id: str | None = None
+    document_title: str | None = None
+    created_at: datetime
+
+
+class DailyActivityPoint(BaseModel):
+    date: str
+    label: str
+    uploads: int = 0
+    ai_interactions: int = 0
+
+
+class RadarSummaryOut(BaseModel):
+    scan_id: str
+    overall_score: int = Field(..., ge=0, le=100)
+    signal_count: int = 0
+    high_impact_count: int = 0
+    connection_count: int = 0
+    scanned_documents: int = 0
+    headline: str = ""
+    created_at: datetime
+
+
 class DashboardStatsOut(BaseModel):
     total_documents: int
     ready_documents: int
@@ -64,6 +101,13 @@ class DashboardStatsOut(BaseModel):
     total_chat_messages: int
     total_summaries: int
     recent_documents: list[DocumentOut]
+    recently_accessed_documents: list[DocumentOut] = Field(default_factory=list)
+    recent_activity: list[ActivityLogOut] = Field(default_factory=list)
+    file_type_breakdown: dict[str, int] = Field(default_factory=dict)
+    status_breakdown: dict[str, int] = Field(default_factory=dict)
+    daily_activity: list[DailyActivityPoint] = Field(default_factory=list)
+    radar_summary: RadarSummaryOut | None = None
+    ai_insights: list[str] = Field(default_factory=list)
 
 
 # ---------------------------------------------------------------------------
@@ -93,6 +137,20 @@ class PagePreview(StrictInputModel):
     ocr_used: bool = False
 
 
+class OutlineItem(BaseModel):
+    title: str
+    page_number: int = Field(..., ge=1)
+    level: int = Field(default=1, ge=1, le=3)
+
+
+class RelatedDocumentOut(BaseModel):
+    id: str
+    title: str
+    file_type: FileType
+    shared_topics: list[str] = Field(default_factory=list)
+    similarity_score: float = Field(default=0.0, ge=0.0, le=1.0)
+
+
 class DocumentOut(BaseModel):
     id: str
     user_id: str
@@ -114,12 +172,15 @@ class DocumentOut(BaseModel):
     ocr_applied: bool = False
     summary: DocumentSummary | None = None
     entities: EntityExtraction | None = None
+    last_accessed_at: datetime | None = None
     created_at: datetime
     updated_at: datetime
 
 
 class DocumentDetailOut(DocumentOut):
-    pages_preview: list[PagePreview] = Field(default_factory=list, max_length=100)
+    pages_preview: list[PagePreview] = Field(default_factory=list, max_length=1000)
+    outline: list[OutlineItem] = Field(default_factory=list)
+    related_documents: list[RelatedDocumentOut] = Field(default_factory=list)
 
 
 class DocumentUpdate(StrictInputModel):
@@ -347,6 +408,80 @@ class QuizGradeOut(BaseModel):
     total: int = Field(..., ge=0)
     percentage: float = Field(..., ge=0, le=100)
     results: list[QuizGradeItem]
+
+
+# ---------------------------------------------------------------------------
+# Knowledge Impact Radar
+# ---------------------------------------------------------------------------
+class RadarScanRequest(StrictInputModel):
+    workspace_id: str = Field(..., min_length=1, max_length=128)
+    focus: str = Field(default="", max_length=600)
+
+
+class RadarAxisScore(BaseModel):
+    axis: str
+    score: int = Field(..., ge=0, le=100)
+    detail: str = ""
+
+
+class RadarDocRef(BaseModel):
+    document_id: str
+    title: str
+    page_number: int = 1
+
+
+class RadarImpactSignal(BaseModel):
+    id: str
+    severity: Literal["high", "medium", "low"]
+    category: Literal["contradiction", "risk", "opportunity", "dependency", "gap"]
+    title: str
+    description: str
+    recommendation: str = ""
+    impact_score: int = Field(..., ge=0, le=100)
+    affected_documents: list[RadarDocRef] = Field(default_factory=list)
+
+
+class RadarTopicCluster(BaseModel):
+    topic: str
+    document_count: int = Field(..., ge=1)
+    document_ids: list[str] = Field(default_factory=list)
+    centrality: float = Field(..., ge=0.0, le=1.0)
+
+
+class RadarConnection(BaseModel):
+    source_id: str
+    source_title: str
+    target_id: str
+    target_title: str
+    shared_concepts: list[str] = Field(default_factory=list)
+    strength: float = Field(..., ge=0.0, le=1.0)
+
+
+class RadarDocumentImpact(BaseModel):
+    document_id: str
+    title: str
+    file_type: FileType
+    page_count: int = 0
+    impact_score: int = Field(..., ge=0, le=100)
+    connection_count: int = 0
+    topics: list[str] = Field(default_factory=list)
+
+
+class RadarScanOut(BaseModel):
+    id: str
+    workspace_id: str
+    focus: str = ""
+    overall_score: int = Field(..., ge=0, le=100)
+    headline: str
+    executive_brief: str
+    ai_enriched: bool = False
+    scanned_documents: int = 0
+    axes: list[RadarAxisScore] = Field(default_factory=list)
+    signals: list[RadarImpactSignal] = Field(default_factory=list)
+    clusters: list[RadarTopicCluster] = Field(default_factory=list)
+    connections: list[RadarConnection] = Field(default_factory=list)
+    document_impacts: list[RadarDocumentImpact] = Field(default_factory=list)
+    created_at: datetime
 
 
 class HealthOut(BaseModel):

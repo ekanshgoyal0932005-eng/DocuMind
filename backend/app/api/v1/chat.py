@@ -12,6 +12,7 @@ from fastapi.responses import StreamingResponse
 from starlette.requests import Request
 
 from app.api.deps import get_rag_service
+from app.core.rate_limit import require_rate_limit
 from app.core.security import CurrentUser, get_current_user
 from app.models.schemas import (
     AskRequest,
@@ -95,7 +96,10 @@ async def delete_thread(
     )
 
 
-@router.post("/threads/{thread_id}/ask")
+@router.post(
+    "/threads/{thread_id}/ask",
+    dependencies=[Depends(require_rate_limit("chat_ask", ai_endpoint=True))],
+)
 async def ask_question_stream(
     thread_id: str,
     payload: AskRequest,

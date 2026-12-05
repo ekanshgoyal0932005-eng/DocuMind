@@ -4,48 +4,57 @@
 
 @layer base {
   :root {
-    --background: 0 0% 99%;
-    --foreground: 224 25% 10%;
+    --background: 220 25% 98%;
+    --surface: 220 20% 96%;
+    --foreground: 224 35% 11%;
     --card: 0 0% 100%;
-    --card-foreground: 224 25% 10%;
+    --card-foreground: 224 35% 11%;
     --popover: 0 0% 100%;
-    --popover-foreground: 224 25% 10%;
-    --primary: 234 82% 56%;
+    --popover-foreground: 224 35% 11%;
+    --primary: 258 84% 58%;
     --primary-foreground: 0 0% 100%;
-    --secondary: 220 14% 96%;
-    --secondary-foreground: 224 20% 20%;
-    --muted: 220 14% 96%;
-    --muted-foreground: 220 10% 45%;
-    --accent: 220 18% 94%;
-    --accent-foreground: 224 25% 12%;
-    --destructive: 0 76% 52%;
+    --cyan: 199 89% 46%;
+    --secondary: 220 16% 94%;
+    --secondary-foreground: 224 25% 20%;
+    --muted: 220 16% 94%;
+    --muted-foreground: 220 12% 44%;
+    --accent: 220 18% 92%;
+    --accent-foreground: 224 30% 12%;
+    --destructive: 0 74% 52%;
     --destructive-foreground: 0 0% 100%;
-    --border: 220 13% 90%;
-    --input: 220 13% 88%;
-    --ring: 234 82% 56%;
-    --radius: 0.55rem;
+    --border: 220 16% 88%;
+    --input: 220 16% 85%;
+    --ring: 258 84% 58%;
+    --radius: 0.625rem;
   }
 
   .dark {
-    --background: 225 18% 7%;
-    --foreground: 220 18% 94%;
-    --card: 225 16% 10%;
-    --card-foreground: 220 18% 94%;
-    --popover: 225 16% 10%;
-    --popover-foreground: 220 18% 94%;
-    --primary: 234 86% 65%;
+    /* Deep midnight navy #090D18 */
+    --background: 224 45% 6%;
+    /* Secondary surface #111827 */
+    --surface: 221 39% 11%;
+    --foreground: 214 32% 94%;
+    /* Elevated cards #172033 */
+    --card: 220 38% 15%;
+    --card-foreground: 214 32% 94%;
+    --popover: 221 39% 12%;
+    --popover-foreground: 214 32% 94%;
+    /* Electric violet #8B5CF6 */
+    --primary: 258 90% 66%;
     --primary-foreground: 0 0% 100%;
-    --secondary: 225 14% 14%;
-    --secondary-foreground: 220 16% 88%;
-    --muted: 225 14% 14%;
-    --muted-foreground: 220 10% 60%;
-    --accent: 225 14% 16%;
-    --accent-foreground: 220 18% 94%;
-    --destructive: 0 72% 56%;
+    /* Soft cyan #38BDF8 */
+    --cyan: 199 89% 60%;
+    --secondary: 221 34% 14%;
+    --secondary-foreground: 215 24% 86%;
+    --muted: 221 32% 13%;
+    --muted-foreground: 218 17% 62%;
+    --accent: 221 34% 17%;
+    --accent-foreground: 214 32% 96%;
+    --destructive: 0 72% 58%;
     --destructive-foreground: 0 0% 100%;
-    --border: 225 14% 17%;
-    --input: 225 14% 19%;
-    --ring: 234 86% 65%;
+    --border: 218 30% 21%;
+    --input: 218 28% 22%;
+    --ring: 258 90% 66%;
   }
 }
 
@@ -59,11 +68,15 @@
   }
 
   body {
-    @apply bg-background text-foreground font-sans;
+    @apply bg-background text-foreground font-sans antialiased;
   }
 }
 
-/* Subtle refined scrollbars */
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Refined scrollbars */
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;
@@ -79,5 +92,5 @@
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: hsl(var(--muted-foreground) / 0.4);
+  background: hsl(var(--muted-foreground) / 0.45);
 }

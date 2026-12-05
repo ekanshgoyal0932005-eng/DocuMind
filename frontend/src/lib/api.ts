@@ -1,5 +1,6 @@
 
 import type {
+  ActivityLog,
   ChatMessage,
   ChatThread,
   Citation,
@@ -12,6 +13,8 @@ import type {
   EntityExtraction,
   Quiz,
   QuizGradeResult,
+  RadarScan,
+  RadarSummary,
   SearchResponse,
   Workspace,
 } from "@/types/api";
@@ -132,13 +135,16 @@ function processSseBlock(
         handlers.onDone?.(parsed as ChatMessage);
         return true;
 
-      case "error":
-        handlers.onError?.(
+      case "error": {
+        const message =
           typeof parsed.detail === "string"
             ? parsed.detail
-            : "AI response failed."
-        );
+            : typeof parsed.message === "string"
+              ? parsed.message
+              : "AI response failed.";
+        handlers.onError?.(message);
         return true;
+      }
 
       default:
         return false;
@@ -537,5 +543,43 @@ export const api = {
         body: JSON.stringify({ answers }),
         getToken,
       }
+    ),
+
+  // Activity Feed
+  listWorkspaceActivity: (
+    workspaceId: string,
+    category?: string,
+    getToken?: TokenGetter
+  ) => {
+    const search = new URLSearchParams();
+    if (category && category !== "all") search.set("category", category);
+    const qs = search.toString();
+    return requestJson<ActivityLog[]>(
+      `/workspaces/${encodeId(workspaceId)}/activity${qs ? `?${qs}` : ""}`,
+      { getToken }
+    );
+  },
+
+  // Knowledge Impact Radar
+  scanRadar: (
+    payload: { workspace_id: string; focus?: string },
+    getToken?: TokenGetter
+  ) =>
+    requestJson<RadarScan>("/radar/scan", {
+      method: "POST",
+      body: JSON.stringify(payload),
+      getToken,
+    }),
+
+  getLatestRadar: (workspaceId: string, getToken?: TokenGetter) =>
+    requestJson<RadarScan | null>(
+      `/radar/latest?workspace_id=${encodeURIComponent(workspaceId)}`,
+      { getToken }
+    ),
+
+  listRadarHistory: (workspaceId: string, getToken?: TokenGetter) =>
+    requestJson<RadarSummary[]>(
+      `/radar/history?workspace_id=${encodeURIComponent(workspaceId)}`,
+      { getToken }
     ),
 };

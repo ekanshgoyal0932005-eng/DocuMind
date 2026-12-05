@@ -15,6 +15,7 @@ from app.core.logging import configure_logging, request_id_ctx
 from app.core.security import validate_auth_settings
 from app.db.mongodb import mongo_manager
 from app.db.qdrant import qdrant_manager
+from app.services.ingestion_service import recover_stale_documents
 
 logger = logging.getLogger(__name__)
 
@@ -29,6 +30,8 @@ def create_app(custom_settings: Settings | None = None) -> FastAPI:
 
         try:
             await mongo_manager.connect(settings)
+            if mongo_manager.db is not None and settings.app_env != "test":
+                await recover_stale_documents(mongo_manager.db)
             await qdrant_manager.connect(settings)
             yield
         finally:

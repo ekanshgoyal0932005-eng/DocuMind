@@ -21,6 +21,7 @@ from app.models.schemas import (
     QuizOut,
     QuizQuestion,
 )
+from app.services.activity_service import record_activity
 from app.services.ai_service import AIConfigurationError, AIService
 from app.services.workspace_service import WorkspaceService
 
@@ -158,6 +159,18 @@ class IntelligenceService:
             {"$set": {"summary": payload, "updated_at": datetime.now(UTC)}},
         )
 
+        await record_activity(
+            self.db,
+            user_id=user_id,
+            workspace_id=doc["workspace_id"],
+            category="intelligence",
+            action="summary_generated",
+            title=f'Summarized "{doc["title"]}"',
+            description=f"{len(payload['key_points'])} key takeaways distilled",
+            document_id=document_id,
+            document_title=doc["title"],
+        )
+
         return DocumentSummary(**payload)
 
     async def extract_entities(
@@ -210,6 +223,18 @@ class IntelligenceService:
         await self.db.documents.update_one(
             {"_id": document_id, "user_id": user_id},
             {"$set": {"entities": payload, "updated_at": datetime.now(UTC)}},
+        )
+
+        await record_activity(
+            self.db,
+            user_id=user_id,
+            workspace_id=doc["workspace_id"],
+            category="intelligence",
+            action="entities_extracted",
+            title=f'Extracted entities from "{doc["title"]}"',
+            description=f"{len(payload['people'])} people • {len(payload['organizations'])} orgs • {len(payload['action_items'])} actions",
+            document_id=document_id,
+            document_title=doc["title"],
         )
 
         return EntityExtraction(**payload)
@@ -317,6 +342,15 @@ class IntelligenceService:
         }
 
         await self.db.comparisons.insert_one(record)
+        await record_activity(
+            self.db,
+            user_id=user_id,
+            workspace_id=req.workspace_id,
+            category="intelligence",
+            action="documents_compared",
+            title=f"Compared {len(titles)} documents",
+            description=", ".join(titles[:3]),
+        )
         return self._comparison_out(record)
 
     async def list_comparisons(
@@ -434,6 +468,17 @@ class IntelligenceService:
         }
 
         await self.db.quizzes.insert_one(record)
+        await record_activity(
+            self.db,
+            user_id=user_id,
+            workspace_id=req.workspace_id,
+            category="intelligence",
+            action="quiz_generated",
+            title=f'Generated {req.difficulty} quiz for "{doc["title"]}"',
+            description=f"{len(questions)} comprehension questions",
+            document_id=req.document_id,
+            document_title=doc["title"],
+        )
         return self._quiz_out(record)
 
     async def list_quizzes(

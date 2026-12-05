@@ -1,4 +1,3 @@
-
 from __future__ import annotations
 
 import logging
@@ -17,11 +16,14 @@ from app.models.schemas import (
     DocumentListOut,
     DocumentOut,
     DocumentUpdate,
+    OutlineItem,
     PagePreview,
+    RelatedDocumentOut,
     SearchHit,
     SearchRequest,
     SearchResponse,
 )
+from app.services.activity_service import record_activity
 from app.services.ai_service import AIConfigurationError, AIService
 from app.services.storage_service import StorageService
 from app.services.workspace_service import WorkspaceService
@@ -35,6 +37,79 @@ MIME_TYPES = {
         "wordprocessingml.document"
     ),
 }
+
+
+def _extract_outline(pages: list[PagePreview]) -> list[OutlineItem]:
+    """Derive a navigable document outline from headings and structural markers."""
+    items: list[OutlineItem] = []
+    seen: set[tuple[str, int]] = set()
+
+    for page in pages:
+        lines = [line.strip() for line in page.text.splitlines() if line.strip()]
+        for line in lines:
+            title = ""
+            level = 1
+
+            md_match = re.match(r"^(#{1,3})\s+(.+)$", line)
+            if md_match:
+                level = len(md_match.group(1))
+                title = md_match.group(2).strip()
+            elif (
+                len(line) <= 72
+                and not line.endswith((".", ",", ";", ":"))
+                and (
+                    re.match(r"^\d+(\.\d+)*\s+[A-Z]", line)
+                    or (line.istitle() and len(line.split()) >= 2)
+                    or (line.isupper() and len(line) >= 5)
+                )
+            ):
+                title = line
+                level = 2 if "." in line.split()[0] else 1
+
+            if title:
+                key = (title.casefold(), page.page_number)
+                if key not in seen:
+                    seen.add(key)
+                    items.append(
+                        OutlineItem(
+                            title=title[:120],
+                            page_number=page.page_number,
+                            level=level,
+                        )
+                    )
+            if len(items) >= 35:
+                return items
+
+    if not items and pages:
+        for page in pages[:20]:
+            items.append(
+                OutlineItem(
+                    title=f"Page {page.page_number}",
+                    page_number=page.page_number,
+                    level=1,
+                )
+            )
+    return items
+
+
+def _doc_topic_set(doc: dict[str, Any]) -> dict[str, str]:
+    topics: dict[str, str] = {}
+    summary = doc.get("summary") or {}
+    for val in summary.get("topics") or []:
+        cleaned = str(val).strip()
+        if cleaned:
+            topics[cleaned.casefold()] = cleaned
+    for val in doc.get("tags") or []:
+        cleaned = str(val).strip()
+        if cleaned:
+            topics[cleaned.casefold()] = cleaned
+    entities = doc.get("entities") or {}
+    for field in ("organizations", "key_terms"):
+        for val in entities.get(field) or []:
+            cleaned = str(val).strip()
+            if cleaned:
+                topics[cleaned.casefold()] = cleaned
+    return topics
 
 
 class DocumentService:
@@ -112,6 +187,7 @@ class DocumentService:
             "summary": None,
             "entities": None,
             "pages_preview": [],
+            "last_accessed_at": now,
             "created_at": now,
             "updated_at": now,
         }
@@ -130,6 +206,18 @@ class DocumentService:
                 logger.exception("Failed to clean up uploaded document files.")
 
             raise
+
+        await record_activity(
+            self.db,
+            user_id=user_id,
+            workspace_id=workspace_id,
+            category="upload",
+            action="document_uploaded",
+            title=f'Uploaded "{record["title"]}"',
+            description=f"{file_type.upper()} • {len(data):,} bytes",
+            document_id=doc_id,
+            document_title=record["title"],
+        )
 
         return self._to_out(record)
 
@@ -202,6 +290,62 @@ class DocumentService:
 
         return doc
 
+    async def _find_related_documents(
+        self,
+        *,
+        user_id: str,
+        doc: dict[str, Any],
+    ) -> list[RelatedDocumentOut]:
+        current_id = str(doc["_id"])
+        current_topics = _doc_topic_set(doc)
+        current_words = {
+            w.lower()
+            for w in re.findall(r"[A-Za-z0-9]{4,}", str(doc.get("title", "")))
+        }
+
+        cursor = self.db.documents.find(
+            {
+                "user_id": user_id,
+                "workspace_id": doc["workspace_id"],
+                "status": "ready",
+            }
+        )
+
+        scored: list[tuple[float, dict[str, Any], list[str]]] = []
+        async for other in cursor:
+            other_id = str(other["_id"])
+            if other_id == current_id:
+                continue
+
+            other_topics = _doc_topic_set(other)
+            shared_keys = sorted(set(current_topics.keys()) & set(other_topics.keys()))
+            shared_labels = [current_topics[k] for k in shared_keys[:5]]
+
+            other_words = {
+                w.lower()
+                for w in re.findall(r"[A-Za-z0-9]{4,}", str(other.get("title", "")))
+            }
+            word_overlap = len(current_words & other_words)
+
+            union_topics = max(1, len(set(current_topics.keys()) | set(other_topics.keys())))
+            topic_score = len(shared_keys) / union_topics if shared_keys else 0.0
+            total_score = min(1.0, round(topic_score * 0.8 + min(0.3, word_overlap * 0.1), 2))
+
+            if total_score > 0 or len(scored) < 3:
+                scored.append((total_score, other, shared_labels))
+
+        scored.sort(key=lambda item: item[0], reverse=True)
+        return [
+            RelatedDocumentOut(
+                id=str(other["_id"]),
+                title=other["title"],
+                file_type=other["file_type"],
+                shared_topics=shared,
+                similarity_score=score,
+            )
+            for score, other, shared in scored[:4]
+        ]
+
     async def get_document_detail(
         self,
         user_id: str,
@@ -209,15 +353,29 @@ class DocumentService:
     ) -> DocumentDetailOut:
         doc = await self.require_document(user_id, document_id)
 
+        accessed_at = datetime.now(UTC)
+        try:
+            await self.db.documents.update_one(
+                {"_id": document_id, "user_id": user_id},
+                {"$set": {"last_accessed_at": accessed_at}},
+            )
+            doc["last_accessed_at"] = accessed_at
+        except Exception:
+            logger.debug("Could not update last_accessed_at for %s", document_id)
+
         base = self._to_out(doc)
         pages = [
             PagePreview(**page)
             for page in doc.get("pages_preview", [])
         ]
+        outline = _extract_outline(pages)
+        related_documents = await self._find_related_documents(user_id=user_id, doc=doc)
 
         return DocumentDetailOut(
             **base.model_dump(),
             pages_preview=pages,
+            outline=outline,
+            related_documents=related_documents,
         )
 
     async def update_document(
@@ -265,7 +423,6 @@ class DocumentService:
         doc = await self.require_document(user_id, document_id)
         workspace_id = doc["workspace_id"]
 
-        # Remove vector data first, then physical files and database record.
         await self.qdrant.delete_document_chunks(
             user_id=user_id,
             document_id=document_id,
@@ -281,6 +438,18 @@ class DocumentService:
                 "_id": document_id,
                 "user_id": user_id,
             }
+        )
+
+        await record_activity(
+            self.db,
+            user_id=user_id,
+            workspace_id=workspace_id,
+            category="workspace",
+            action="document_deleted",
+            title=f'Deleted "{doc["title"]}"',
+            description="Removed document file, metadata, and Qdrant vectors.",
+            document_id=document_id,
+            document_title=doc["title"],
         )
 
     async def semantic_search(
@@ -343,7 +512,6 @@ class DocumentService:
                 "Semantic search unavailable; using keyword fallback."
             )
 
-        # Keyword fallback uses only ready documents belonging to this user.
         escaped = re.escape(req.query.strip())
 
         query_filter: dict[str, Any] = {
@@ -426,6 +594,7 @@ class DocumentService:
             ocr_applied=doc.get("ocr_applied", False),
             summary=doc.get("summary"),
             entities=doc.get("entities"),
+            last_accessed_at=doc.get("last_accessed_at"),
             created_at=doc["created_at"],
             updated_at=doc["updated_at"],
         )

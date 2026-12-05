@@ -19,6 +19,7 @@ from fastapi.responses import FileResponse
 
 from app.api.deps import get_document_service, get_ingestion_service
 from app.core.config import get_settings
+from app.core.rate_limit import require_rate_limit
 from app.core.security import CurrentUser, get_current_user
 from app.models.schemas import (
     DocumentDetailOut,
@@ -73,6 +74,7 @@ async def _read_upload_limited(file: UploadFile) -> bytes:
     "/upload",
     response_model=DocumentOut,
     status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(require_rate_limit("document_upload"))],
 )
 async def upload_document(
     background_tasks: BackgroundTasks,

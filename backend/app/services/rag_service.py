@@ -21,6 +21,7 @@ from app.models.schemas import (
     ChatThreadOut,
     CitationOut,
 )
+from app.services.activity_service import record_activity
 from app.services.ai_service import AIConfigurationError, AIService
 from app.services.workspace_service import WorkspaceService
 
@@ -691,6 +692,17 @@ class RagService:
                     "updated_at": done_at,
                 }
             },
+        )
+
+        await record_activity(
+            self.db,
+            user_id=user_id,
+            workspace_id=workspace_id,
+            category="chat",
+            action="ai_chat_turn",
+            title=f'AI chat: "{question[:72]}"',
+            description=f"{len(citations)} source citation{'s' if len(citations) != 1 else ''} attached",
+            document_id=thread.get("document_id"),
         )
 
         yield {
