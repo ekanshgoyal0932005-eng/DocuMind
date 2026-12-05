@@ -479,7 +479,7 @@ export function AppShell() {
 
       {/* Content Area */}
       <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
-        <header className="flex h-13 shrink-0 items-center justify-between border-b border-border bg-surface/80 px-4 py-2.5 md:px-6">
+        <header className="flex h-13 shrink-0 items-center justify-between border-b border-border/80 bg-surface/75 px-4 py-2.5 backdrop-blur-md md:px-6">
           <div className="flex min-w-0 items-center gap-3">
             <Button
               variant="ghost"
@@ -492,13 +492,23 @@ export function AppShell() {
             </Button>
 
             <div className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
+              <span className="relative flex h-2 w-2 shrink-0">
+                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-cyanaccent opacity-55" />
+                <span className="relative inline-flex h-2 w-2 rounded-full bg-cyanaccent" />
+              </span>
               <span className="max-w-[160px] truncate font-medium text-foreground">
                 {activeWorkspace?.name || "Workspace"}
               </span>
               <span className="text-border">/</span>
-              <span className="truncate font-medium text-muted-foreground">
+              <motion.span
+                key={pageTitle}
+                initial={{ opacity: 0, x: -4 }}
+                animate={{ opacity: 1, x: 0 }}
+                transition={{ duration: 0.2, ease: "easeOut" }}
+                className="truncate font-medium text-muted-foreground"
+              >
                 {pageTitle}
-              </span>
+              </motion.span>
             </div>
           </div>
 
@@ -545,9 +555,9 @@ export function AppShell() {
           ) : (
             <motion.div
               key={location.pathname}
-              initial={{ opacity: 0, y: 4 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.16, ease: "easeOut" }}
+              initial={{ opacity: 0, y: 10, scale: 0.994 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
               className="h-full"
             >
               <Outlet />

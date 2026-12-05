@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { AnimatePresence, motion } from "framer-motion";
 import {
   Activity,
   ArrowRight,
@@ -105,196 +106,159 @@ export function DashboardPage() {
     );
   }
 
+  const firstName = userName?.trim().split(/\s+/)[0] || "there";
+
   return (
-    <div className="mx-auto max-w-6xl space-y-6 p-4 md:p-8">
-      {/* Header & Quick Actions */}
-      <div className="flex flex-col justify-between gap-4 lg:flex-row lg:items-center">
-        <div>
-          <h1 className="text-2xl font-semibold tracking-tight">
-            Welcome back, {userName?.trim().split(/\s+/)[0] || "there"}
-          </h1>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Monitor corpus health, explore Knowledge Impact Radar signals, and
-            query documents with verifiable citations.
-          </p>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          <Button variant="outline" size="sm" asChild className="gap-1.5">
-            <Link to="/radar">
-              <Radar className="h-3.5 w-3.5 text-primary" />
-              Impact Radar
-            </Link>
-          </Button>
-          <Button variant="outline" size="sm" asChild className="gap-1.5">
-            <Link to="/chat">
-              <MessageSquareText className="h-3.5 w-3.5 text-cyanaccent" />
-              AI Workspace
-            </Link>
-          </Button>
-          <Button
-            size="sm"
-            onClick={() => setUploadDialogOpen(true)}
-            className="gap-1.5"
+    <motion.div
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      transition={{ duration: 0.25 }}
+      className="mx-auto max-w-6xl space-y-6 p-4 md:p-8"
+    >
+      {/* Top Bento Row: Left Command Hero + 2x2 KPIs | Right Impact Radar Spotlight */}
+      <div className="grid gap-5 lg:grid-cols-12">
+        <div className="flex flex-col gap-4 lg:col-span-7">
+          <motion.div
+            initial={{ opacity: 0, y: 12 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.32, ease: [0.22, 1, 0.36, 1] }}
           >
-            <UploadCloud className="h-4 w-4" />
-            Upload PDF / DOCX
-          </Button>
-        </div>
-      </div>
-
-      {/* Onboarding Checklist */}
-      {showOnboarding && (
-        <Card className="border-primary/30 bg-surface">
-          <CardHeader className="flex flex-row items-start justify-between pb-3">
-            <div>
-              <CardTitle className="flex items-center gap-2 text-sm">
-                <Sparkles className="h-4 w-4 text-primary" />
-                Getting started with DocuMind
-              </CardTitle>
-              <CardDescription>
-                Complete these quick steps to activate your document
-                intelligence workspace.
-              </CardDescription>
-            </div>
-
-            <Button
-              variant="ghost"
-              size="icon"
-              className="h-7 w-7 text-muted-foreground"
-              onClick={() => setOnboardingDismissed(true)}
-              aria-label="Dismiss onboarding"
-            >
-              <X className="h-3.5 w-3.5" />
-            </Button>
-          </CardHeader>
-
-          <CardContent className="grid gap-3 sm:grid-cols-3">
-            {[
-              {
-                title: "1. Workspace Ready",
-                done: Boolean(activeWorkspaceId),
-                desc: "Your private workspace and Qdrant vector namespace are active.",
-              },
-              {
-                title: "2. Upload a Document",
-                done: (stats?.total_documents ?? 0) > 0,
-                desc: "Drop a native PDF, scanned PDF (OCR), or DOCX file.",
-              },
-              {
-                title: "3. Ask with Citations",
-                done: (stats?.total_chat_messages ?? 0) > 0,
-                desc: "Chat in split-screen mode and jump straight to source pages.",
-              },
-            ].map((step) => (
+            <Card className="relative overflow-hidden border-primary/25 bg-gradient-to-br from-card via-card to-surface/90">
               <div
-                key={step.title}
-                className="flex items-start gap-2.5 rounded-lg border border-border bg-card p-3"
-              >
-                <CheckCircle2
-                  className={`mt-0.5 h-4 w-4 shrink-0 ${
-                    step.done
-                      ? "text-emerald-500"
-                      : "text-muted-foreground/40"
-                  }`}
-                />
+                aria-hidden="true"
+                className="pointer-events-none absolute -right-12 -top-12 h-40 w-40 rounded-full bg-primary/10 blur-2xl"
+              />
+              <CardContent className="relative space-y-4 p-5 md:p-6">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <Badge
+                    variant="outline"
+                    className="gap-1.5 border-primary/30 bg-primary/10 font-mono text-[10px] uppercase tracking-wider text-primary"
+                  >
+                    <Sparkles className="h-3 w-3" />
+                    Document Intelligence Studio
+                  </Badge>
+                  <span className="font-mono text-[11px] text-muted-foreground">
+                    RAG • Citations • Radar
+                  </span>
+                </div>
 
                 <div>
-                  <p className="text-xs font-medium">{step.title}</p>
-                  <p className="mt-0.5 text-[11px] text-muted-foreground">
-                    {step.desc}
+                  <h1 className="text-2xl font-semibold tracking-tight md:text-[26px]">
+                    Welcome back, {firstName}
+                  </h1>
+                  <p className="mt-1.5 max-w-xl text-sm leading-relaxed text-muted-foreground">
+                    Monitor corpus health, explore Knowledge Impact Radar
+                    signals, and query documents with verifiable citations.
                   </p>
                 </div>
-              </div>
-            ))}
-          </CardContent>
-        </Card>
-      )}
 
-      {/* Top KPI Cards */}
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        {isLoading ? (
-          Array.from({ length: 4 }).map((_, index) => (
-            <Card key={index}>
-              <CardContent className="space-y-2 p-5">
-                <Skeleton className="h-4 w-24" />
-                <Skeleton className="h-7 w-16" />
-                <Skeleton className="h-3 w-32" />
+                <div className="flex flex-wrap items-center gap-2 pt-1">
+                  <Button
+                    size="sm"
+                    onClick={() => setUploadDialogOpen(true)}
+                    className="gap-1.5"
+                  >
+                    <UploadCloud className="h-4 w-4" />
+                    Upload PDF / DOCX
+                  </Button>
+                  <Button variant="outline" size="sm" asChild className="gap-1.5">
+                    <Link to="/chat">
+                      <MessageSquareText className="h-3.5 w-3.5 text-cyanaccent" />
+                      AI Workspace
+                    </Link>
+                  </Button>
+                  <Button variant="outline" size="sm" asChild className="gap-1.5">
+                    <Link to="/radar">
+                      <Radar className="h-3.5 w-3.5 text-primary" />
+                      Impact Radar
+                    </Link>
+                  </Button>
+                </div>
               </CardContent>
             </Card>
-          ))
-        ) : isError ? (
-          <Card className="sm:col-span-2 lg:col-span-4">
-            <CardContent className="flex flex-col items-center gap-2 p-6 text-center">
-              <p className="text-sm font-medium">
-                Could not load dashboard statistics.
-              </p>
-              <p className="text-xs text-muted-foreground">
-                Please check your connection and try again.
-              </p>
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={() => void refetch()}
-              >
-                Retry
-              </Button>
-            </CardContent>
-          </Card>
-        ) : (
-          statCards.map((item) => {
-            const Icon = item.icon;
-            return (
-              <Card
-                key={item.label}
-                className="transition-colors hover:border-primary/40"
-              >
-                <CardContent className="p-5">
-                  <div className="flex items-center justify-between text-muted-foreground">
-                    <span className="text-xs font-medium">{item.label}</span>
-                    <Icon className="h-4 w-4 text-primary/80" />
-                  </div>
+          </motion.div>
 
-                  <div className="mt-2 tabular-nums text-2xl font-semibold tracking-tight">
-                    {item.value}
-                  </div>
-
-                  <p className="mt-1 text-xs text-muted-foreground">
-                    {item.sub}
+          {/* 2x2 Bento KPI Grid */}
+          <div className="grid gap-3.5 sm:grid-cols-2">
+            {isLoading ? (
+              Array.from({ length: 4 }).map((_, index) => (
+                <Card key={index}>
+                  <CardContent className="space-y-2 p-4">
+                    <Skeleton className="h-4 w-24" />
+                    <Skeleton className="h-7 w-16" />
+                    <Skeleton className="h-3 w-32" />
+                  </CardContent>
+                </Card>
+              ))
+            ) : isError ? (
+              <Card className="sm:col-span-2">
+                <CardContent className="flex flex-col items-center gap-2 p-6 text-center">
+                  <p className="text-sm font-medium">
+                    Could not load dashboard statistics.
                   </p>
+                  <p className="text-xs text-muted-foreground">
+                    Please check your connection and try again.
+                  </p>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => void refetch()}
+                  >
+                    Retry
+                  </Button>
                 </CardContent>
               </Card>
-            );
-          })
-        )}
-      </div>
+            ) : (
+              statCards.map((item, idx) => {
+                const Icon = item.icon;
+                return (
+                  <motion.div
+                    key={item.label}
+                    initial={{ opacity: 0, y: 12 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{
+                      duration: 0.28,
+                      delay: 0.06 * (idx + 1),
+                      ease: [0.22, 1, 0.36, 1],
+                    }}
+                    whileHover={{ y: -3 }}
+                  >
+                    <Card className="h-full hover:border-primary/45 hover:shadow-elevated">
+                      <CardContent className="p-4">
+                        <div className="flex items-center justify-between text-muted-foreground">
+                          <span className="text-xs font-medium">
+                            {item.label}
+                          </span>
+                          <span className="flex h-7 w-7 items-center justify-center rounded-lg border border-primary/20 bg-primary/10 text-primary">
+                            <Icon className="h-3.5 w-3.5" />
+                          </span>
+                        </div>
 
-      {/* Visualizations + Knowledge Impact Radar Summary */}
-      {!isLoading && !isError && stats && (
-        <div className="grid gap-6 lg:grid-cols-12">
-          <Card className="lg:col-span-7">
-            <CardHeader className="pb-2">
-              <div className="flex items-center justify-between">
-                <div>
-                  <CardTitle className="text-sm">
-                    7-Day Workspace Velocity
-                  </CardTitle>
-                  <CardDescription>
-                    Real upload and AI query volume over the last week.
-                  </CardDescription>
-                </div>
-                <Badge variant="outline" className="font-mono text-[10px]">
-                  LIVE DATA
-                </Badge>
-              </div>
-            </CardHeader>
-            <CardContent>
-              <WorkspaceActivityChart data={stats.daily_activity || []} />
-            </CardContent>
-          </Card>
+                        <div className="mt-2 font-display tabular-nums text-2xl font-semibold tracking-tight">
+                          {item.value}
+                        </div>
 
-          <Card className="flex flex-col justify-between lg:col-span-5">
-            <CardHeader className="pb-2">
+                        <p className="mt-1 text-xs text-muted-foreground">
+                          {item.sub}
+                        </p>
+                      </CardContent>
+                    </Card>
+                  </motion.div>
+                );
+              })
+            )}
+          </div>
+        </div>
+
+        {/* Right Spotlight: Knowledge Impact Radar + Corpus Distribution */}
+        <motion.div
+          initial={{ opacity: 0, y: 14 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.34, delay: 0.12, ease: [0.22, 1, 0.36, 1] }}
+          className="lg:col-span-5"
+        >
+          <Card className="flex h-full flex-col justify-between border-border/90 hover:border-primary/35">
+            <CardHeader className="pb-3">
               <div className="flex items-center justify-between">
                 <div>
                   <CardTitle className="flex items-center gap-2 text-sm">
@@ -312,20 +276,25 @@ export function DashboardPage() {
                 </Button>
               </div>
             </CardHeader>
-            <CardContent className="space-y-4">
-              {stats.radar_summary ? (
-                <div className="space-y-3 rounded-xl border border-border bg-surface p-3.5">
+            <CardContent className="flex flex-1 flex-col justify-between space-y-4">
+              {isLoading ? (
+                <div className="space-y-3">
+                  <Skeleton className="h-28 w-full rounded-xl" />
+                  <Skeleton className="h-20 w-full rounded-xl" />
+                </div>
+              ) : stats?.radar_summary ? (
+                <div className="space-y-3 rounded-xl border border-primary/20 bg-surface/90 p-4">
                   <div className="flex items-center justify-between">
                     <span className="text-xs font-medium text-muted-foreground">
                       Corpus Readiness
                     </span>
-                    <span className="tabular-nums font-mono text-sm font-semibold text-primary">
+                    <span className="tabular-nums font-mono text-base font-semibold text-primary">
                       {stats.radar_summary.overall_score}/100
                     </span>
                   </div>
                   <Progress
                     value={stats.radar_summary.overall_score}
-                    className="h-1.5"
+                    className="h-2"
                   />
                   <p className="text-xs leading-relaxed text-foreground">
                     {stats.radar_summary.headline}
@@ -345,128 +314,121 @@ export function DashboardPage() {
                   </div>
                 </div>
               ) : (
-                <div className="rounded-xl border border-dashed border-border bg-surface/60 p-4 text-center">
+                <div className="rounded-xl border border-dashed border-border bg-surface/60 p-5 text-center">
                   <p className="text-xs font-medium">No Radar scan yet</p>
                   <p className="mt-1 text-[11px] text-muted-foreground">
                     Scan your indexed documents to uncover hidden links and
                     gaps.
                   </p>
-                  <Button variant="outline" size="sm" className="mt-3 h-7 text-xs" asChild>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="mt-3 h-7 text-xs"
+                    asChild
+                  >
                     <Link to="/radar">Launch Impact Radar</Link>
                   </Button>
                 </div>
               )}
 
-              <CorpusDistributionBar
-                fileTypeBreakdown={stats.file_type_breakdown || {}}
-                statusBreakdown={stats.status_breakdown || {}}
-              />
+              {stats && (
+                <CorpusDistributionBar
+                  fileTypeBreakdown={stats.file_type_breakdown || {}}
+                  statusBreakdown={stats.status_breakdown || {}}
+                />
+              )}
             </CardContent>
           </Card>
-        </div>
-      )}
+        </motion.div>
+      </div>
 
-      {/* Main Content Grid: Processing & Recently Accessed + AI Insights & Activity */}
-      <div className="grid gap-6 lg:grid-cols-12">
-        {/* Recent Documents & Processing Status */}
-        <Card className="lg:col-span-7">
-          <CardHeader className="flex flex-row items-center justify-between">
-            <div>
-              <CardTitle>Document Processing & Library</CardTitle>
-              <CardDescription>
-                Latest uploaded files and pipeline progress.
-              </CardDescription>
-            </div>
+      {/* Onboarding Checklist */}
+      <AnimatePresence>
+        {showOnboarding && (
+          <motion.div
+            initial={{ opacity: 0, y: 8, height: 0 }}
+            animate={{ opacity: 1, y: 0, height: "auto" }}
+            exit={{ opacity: 0, y: -6, height: 0 }}
+            transition={{ duration: 0.25, ease: "easeOut" }}
+          >
+            <Card className="border-primary/30 bg-surface">
+              <CardHeader className="flex flex-row items-start justify-between pb-3">
+                <div>
+                  <CardTitle className="flex items-center gap-2 text-sm">
+                    <Sparkles className="h-4 w-4 text-primary" />
+                    Getting started with DocuMind
+                  </CardTitle>
+                  <CardDescription>
+                    Complete these quick steps to activate your document
+                    intelligence workspace.
+                  </CardDescription>
+                </div>
 
-            <Button variant="ghost" size="sm" asChild className="gap-1 text-xs">
-              <Link to="/documents">
-                View all <ArrowRight className="h-3.5 w-3.5" />
-              </Link>
-            </Button>
-          </CardHeader>
-
-          <CardContent>
-            {isLoading ? (
-              <div className="space-y-3">
-                {Array.from({ length: 3 }).map((_, index) => (
-                  <Skeleton key={index} className="h-14 w-full rounded-lg" />
-                ))}
-              </div>
-            ) : isError ? (
-              <div className="py-8 text-center">
-                <p className="text-sm text-muted-foreground">
-                  Recent documents are unavailable.
-                </p>
                 <Button
-                  variant="link"
-                  size="sm"
-                  onClick={() => void refetch()}
+                  variant="ghost"
+                  size="icon"
+                  className="h-7 w-7 text-muted-foreground"
+                  onClick={() => setOnboardingDismissed(true)}
+                  aria-label="Dismiss onboarding"
                 >
-                  Try again
+                  <X className="h-3.5 w-3.5" />
                 </Button>
-              </div>
-            ) : !stats || stats.recent_documents.length === 0 ? (
-              <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-border py-12 text-center">
-                <FileText className="mb-2 h-8 w-8 text-muted-foreground/60" />
-                <p className="text-sm font-medium">No documents yet</p>
-                <p className="mt-1 max-w-xs text-xs text-muted-foreground">
-                  Upload your first PDF or Word document to unlock AI chat,
-                  summaries, entities, and quizzes.
-                </p>
-                <Button
-                  size="sm"
-                  className="mt-4"
-                  onClick={() => setUploadDialogOpen(true)}
-                >
-                  Upload Document
-                </Button>
-              </div>
-            ) : (
-              <div className="divide-y divide-border/70">
-                {stats.recent_documents.map((doc) => (
-                  <Link
-                    key={doc.id}
-                    to={`/documents/${encodeURIComponent(doc.id)}`}
-                    className="group flex items-center justify-between gap-4 py-3 first:pt-0 last:pb-0"
+              </CardHeader>
+
+              <CardContent className="grid gap-3 sm:grid-cols-3">
+                {[
+                  {
+                    title: "1. Workspace Ready",
+                    done: Boolean(activeWorkspaceId),
+                    desc: "Your private workspace and Qdrant vector namespace are active.",
+                  },
+                  {
+                    title: "2. Upload a Document",
+                    done: (stats?.total_documents ?? 0) > 0,
+                    desc: "Drop a native PDF, scanned PDF (OCR), or DOCX file.",
+                  },
+                  {
+                    title: "3. Ask with Citations",
+                    done: (stats?.total_chat_messages ?? 0) > 0,
+                    desc: "Chat in split-screen mode and jump straight to source pages.",
+                  },
+                ].map((step) => (
+                  <div
+                    key={step.title}
+                    className="flex items-start gap-2.5 rounded-lg border border-border bg-card p-3 transition-colors hover:border-primary/35"
                   >
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-2">
-                        <p className="truncate text-sm font-medium transition-colors group-hover:text-primary">
-                          {doc.title}
-                        </p>
+                    <CheckCircle2
+                      className={`mt-0.5 h-4 w-4 shrink-0 ${
+                        step.done
+                          ? "text-emerald-500"
+                          : "text-muted-foreground/40"
+                      }`}
+                    />
 
-                        <Badge
-                          variant="outline"
-                          className="font-mono text-[10px] uppercase"
-                        >
-                          {doc.file_type}
-                        </Badge>
-                      </div>
-
-                      <div className="mt-1 flex items-center gap-3 tabular-nums text-xs text-muted-foreground">
-                        <span>{doc.page_count} pages</span>
-                        <span>•</span>
-                        <span>{formatBytes(doc.file_size)}</span>
-                        <span>•</span>
-                        <span>{formatRelativeDate(doc.created_at)}</span>
-                      </div>
-
-                      {doc.status !== "ready" && doc.status !== "failed" && (
-                        <Progress value={doc.progress} className="mt-2 h-1" />
-                      )}
+                    <div>
+                      <p className="text-xs font-medium">{step.title}</p>
+                      <p className="mt-0.5 text-[11px] text-muted-foreground">
+                        {step.desc}
+                      </p>
                     </div>
-
-                    <StatusBadge status={doc.status} />
-                  </Link>
+                  </div>
                 ))}
-              </div>
-            )}
-          </CardContent>
-        </Card>
+              </CardContent>
+            </Card>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
-        {/* Right Column: AI Insights, Recently Accessed, Recent Activity & Quick Tools */}
-        <div className="space-y-6 lg:col-span-5">
-          <Card>
+      {/* Bottom Bento Workspace: Left Intelligence Rail | Right Velocity & Document Library */}
+      <div className="grid gap-5 lg:grid-cols-12">
+        {/* Left Intelligence Rail: AI Insights, Recently Accessed, Recent Activity */}
+        <motion.div
+          initial={{ opacity: 0, y: 14 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.34, delay: 0.16, ease: [0.22, 1, 0.36, 1] }}
+          className="space-y-5 lg:col-span-4"
+        >
+          <Card className="hover:border-primary/35">
             <CardHeader className="pb-2">
               <CardTitle className="flex items-center gap-2 text-sm">
                 <Sparkles className="h-4 w-4 text-primary" />
@@ -480,13 +442,16 @@ export function DashboardPage() {
               {stats?.ai_insights && stats.ai_insights.length > 0 ? (
                 <ul className="space-y-2 text-xs leading-relaxed text-muted-foreground">
                   {stats.ai_insights.map((insight, idx) => (
-                    <li
+                    <motion.li
                       key={idx}
-                      className="flex items-start gap-2 rounded-lg border border-border/70 bg-surface px-3 py-2 text-foreground"
+                      initial={{ opacity: 0, x: -6 }}
+                      animate={{ opacity: 1, x: 0 }}
+                      transition={{ duration: 0.24, delay: 0.05 * idx }}
+                      className="flex items-start gap-2 rounded-lg border border-border/70 bg-surface px-3 py-2 text-foreground transition-colors hover:border-cyanaccent/40"
                     >
                       <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-cyanaccent" />
                       <span>{insight}</span>
-                    </li>
+                    </motion.li>
                   ))}
                 </ul>
               ) : (
@@ -497,14 +462,12 @@ export function DashboardPage() {
             </CardContent>
           </Card>
 
-          <Card>
+          <Card className="hover:border-primary/35">
             <CardHeader className="flex flex-row items-center justify-between pb-2">
-              <div>
-                <CardTitle className="flex items-center gap-2 text-sm">
-                  <Clock className="h-4 w-4 text-cyanaccent" />
-                  Recently Accessed
-                </CardTitle>
-              </div>
+              <CardTitle className="flex items-center gap-2 text-sm">
+                <Clock className="h-4 w-4 text-cyanaccent" />
+                Recently Accessed
+              </CardTitle>
               <Button variant="ghost" size="sm" asChild className="h-7 text-xs">
                 <Link to="/activity">Activity Log</Link>
               </Button>
@@ -516,11 +479,15 @@ export function DashboardPage() {
                   <Link
                     key={doc.id}
                     to={`/documents/${encodeURIComponent(doc.id)}`}
-                    className="flex items-center justify-between rounded-lg border border-border/70 bg-surface px-3 py-2 text-xs transition-colors hover:border-primary/40"
+                    className="group flex items-center justify-between rounded-lg border border-border/70 bg-surface px-3 py-2 text-xs transition-all duration-150 hover:translate-x-0.5 hover:border-primary/40"
                   >
-                    <span className="truncate font-medium">{doc.title}</span>
+                    <span className="truncate font-medium transition-colors group-hover:text-primary">
+                      {doc.title}
+                    </span>
                     <span className="shrink-0 text-[11px] text-muted-foreground">
-                      {formatRelativeDate(doc.last_accessed_at || doc.updated_at)}
+                      {formatRelativeDate(
+                        doc.last_accessed_at || doc.updated_at
+                      )}
                     </span>
                   </Link>
                 ))
@@ -532,7 +499,7 @@ export function DashboardPage() {
             </CardContent>
           </Card>
 
-          <Card>
+          <Card className="hover:border-primary/35">
             <CardHeader className="flex flex-row items-center justify-between pb-2">
               <CardTitle className="flex items-center gap-2 text-sm">
                 <Activity className="h-4 w-4 text-primary" />
@@ -566,14 +533,14 @@ export function DashboardPage() {
                 <div className="grid grid-cols-2 gap-2">
                   <Link
                     to="/compare"
-                    className="flex items-center gap-2 rounded-lg border border-border bg-surface p-2.5 text-xs font-medium hover:border-primary/40"
+                    className="flex items-center gap-2 rounded-lg border border-border bg-surface p-2.5 text-xs font-medium transition-all hover:-translate-y-0.5 hover:border-primary/40"
                   >
                     <GitCompare className="h-3.5 w-3.5 text-primary" />
                     Compare
                   </Link>
                   <Link
                     to="/search"
-                    className="flex items-center gap-2 rounded-lg border border-border bg-surface p-2.5 text-xs font-medium hover:border-primary/40"
+                    className="flex items-center gap-2 rounded-lg border border-border bg-surface p-2.5 text-xs font-medium transition-all hover:-translate-y-0.5 hover:border-cyanaccent/40"
                   >
                     <Search className="h-3.5 w-3.5 text-cyanaccent" />
                     Search
@@ -582,8 +549,144 @@ export function DashboardPage() {
               )}
             </CardContent>
           </Card>
-        </div>
+        </motion.div>
+
+        {/* Right Canvas: 7-Day Velocity + Document Processing & Library */}
+        <motion.div
+          initial={{ opacity: 0, y: 14 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.34, delay: 0.2, ease: [0.22, 1, 0.36, 1] }}
+          className="space-y-5 lg:col-span-8"
+        >
+          {!isLoading && !isError && stats && (
+            <Card className="hover:border-primary/35">
+              <CardHeader className="pb-2">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <CardTitle className="text-sm">
+                      7-Day Workspace Velocity
+                    </CardTitle>
+                    <CardDescription>
+                      Real upload and AI query volume over the last week.
+                    </CardDescription>
+                  </div>
+                  <Badge variant="outline" className="font-mono text-[10px]">
+                    LIVE DATA
+                  </Badge>
+                </div>
+              </CardHeader>
+              <CardContent>
+                <WorkspaceActivityChart data={stats.daily_activity || []} />
+              </CardContent>
+            </Card>
+          )}
+
+          <Card className="hover:border-primary/35">
+            <CardHeader className="flex flex-row items-center justify-between">
+              <div>
+                <CardTitle>Document Processing & Library</CardTitle>
+                <CardDescription>
+                  Latest uploaded files and pipeline progress.
+                </CardDescription>
+              </div>
+
+              <Button variant="ghost" size="sm" asChild className="gap-1 text-xs">
+                <Link to="/documents">
+                  View all <ArrowRight className="h-3.5 w-3.5" />
+                </Link>
+              </Button>
+            </CardHeader>
+
+            <CardContent>
+              {isLoading ? (
+                <div className="space-y-3">
+                  {Array.from({ length: 3 }).map((_, index) => (
+                    <Skeleton key={index} className="h-14 w-full rounded-lg" />
+                  ))}
+                </div>
+              ) : isError ? (
+                <div className="py-8 text-center">
+                  <p className="text-sm text-muted-foreground">
+                    Recent documents are unavailable.
+                  </p>
+                  <Button
+                    variant="link"
+                    size="sm"
+                    onClick={() => void refetch()}
+                  >
+                    Try again
+                  </Button>
+                </div>
+              ) : !stats || stats.recent_documents.length === 0 ? (
+                <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-border py-12 text-center">
+                  <FileText className="mb-2 h-8 w-8 text-muted-foreground/60" />
+                  <p className="text-sm font-medium">No documents yet</p>
+                  <p className="mt-1 max-w-xs text-xs text-muted-foreground">
+                    Upload your first PDF or Word document to unlock AI chat,
+                    summaries, entities, and quizzes.
+                  </p>
+                  <Button
+                    size="sm"
+                    className="mt-4"
+                    onClick={() => setUploadDialogOpen(true)}
+                  >
+                    Upload Document
+                  </Button>
+                </div>
+              ) : (
+                <div className="divide-y divide-border/70">
+                  {stats.recent_documents.map((doc, idx) => (
+                    <motion.div
+                      key={doc.id}
+                      initial={{ opacity: 0, y: 6 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      transition={{ duration: 0.22, delay: 0.04 * idx }}
+                    >
+                      <Link
+                        to={`/documents/${encodeURIComponent(doc.id)}`}
+                        className="group flex items-center justify-between gap-4 rounded-lg px-2 py-3 transition-colors hover:bg-surface/70"
+                      >
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center gap-2">
+                            <p className="truncate text-sm font-medium transition-colors group-hover:text-primary">
+                              {doc.title}
+                            </p>
+
+                            <Badge
+                              variant="outline"
+                              className="font-mono text-[10px] uppercase"
+                            >
+                              {doc.file_type}
+                            </Badge>
+                          </div>
+
+                          <div className="mt-1 flex items-center gap-3 tabular-nums text-xs text-muted-foreground">
+                            <span>{doc.page_count} pages</span>
+                            <span>•</span>
+                            <span>{formatBytes(doc.file_size)}</span>
+                            <span>•</span>
+                            <span>{formatRelativeDate(doc.created_at)}</span>
+                          </div>
+
+                          {doc.status !== "ready" &&
+                            doc.status !== "failed" && (
+                              <Progress
+                                value={doc.progress}
+                                className="mt-2 h-1"
+                              />
+                            )}
+                        </div>
+
+                        <StatusBadge status={doc.status} />
+                      </Link>
+                    </motion.div>
+                  ))}
+                </div>
+              )}
+            </CardContent>
+          </Card>
+        </motion.div>
       </div>
-    </div>
+    </motion.div>
   );
 }
