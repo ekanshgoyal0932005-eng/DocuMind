@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { NavLink, Outlet, useLocation } from "react-router-dom";
-import { UserButton } from "@clerk/clerk-react";
+import { UserButton } from "@clerk/react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AnimatePresence, motion } from "framer-motion";
 import {
@@ -305,7 +305,7 @@ function SidebarContent({
           >
             <div className="flex min-w-0 items-center gap-2">
               {isClerkConfigured ? (
-                <UserButton afterSignOutUrl="/sign-in" />
+                <UserButton />
               ) : (
                 <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-primary/30 bg-primary/15 text-xs font-semibold text-primary">
                   {userName.slice(0, 1).toUpperCase()}

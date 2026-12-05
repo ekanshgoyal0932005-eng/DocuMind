@@ -1,10 +1,9 @@
 import { useEffect } from "react";
 import {
   ClerkProvider,
-  SignedIn,
-  SignedOut,
+  Show,
   useAuth,
-} from "@clerk/clerk-react";
+} from "@clerk/react";
 import {
   QueryClient,
   QueryClientProvider,
@@ -62,13 +61,13 @@ function ProtectedRoutes() {
         element={
           isClerkConfigured ? (
             <>
-              <SignedIn>
+              <Show when="signed-in">
                 <AppShell />
-              </SignedIn>
+              </Show>
 
-              <SignedOut>
+              <Show when="signed-out">
                 <Navigate to="/sign-in" replace />
-              </SignedOut>
+              </Show>
             </>
           ) : (
             <AppShell />
@@ -111,7 +110,10 @@ export function App() {
 
   if (isClerkConfigured) {
     return (
-      <ClerkProvider publishableKey={publishableKey}>
+      <ClerkProvider
+        publishableKey={publishableKey}
+        afterSignOutUrl="/sign-in"
+      >
         <ClerkQueryCacheSync />
         {content}
       </ClerkProvider>

@@ -1,5 +1,5 @@
 
-import { useAuth, useUser } from "@clerk/clerk-react";
+import { useAuth, useUser } from "@clerk/react";
 
 const rawKey = import.meta.env.VITE_CLERK_PUBLISHABLE_KEY || "";
 
