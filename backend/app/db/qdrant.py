@@ -20,10 +20,12 @@ class QdrantManager:
         self.client: AsyncQdrantClient | None = None
         self.collection_name: str = "documind_chunks"
         self.vector_size: int = 768
+        self._last_settings: Settings | None = None
 
     async def connect(self, settings: Settings) -> None:
         await self.disconnect()
 
+        self._last_settings = settings
         self.collection_name = settings.qdrant_collection_name
         self.vector_size = settings.embedding_dimension
 
@@ -113,7 +115,17 @@ class QdrantManager:
 
         self.client = None
 
+    async def _try_reconnect(self) -> None:
+        """Attempt lazy reconnection only if a prior connect(settings) configured this manager."""
+        if self.client is not None or self._last_settings is None:
+            return
+        try:
+            await self.connect(self._last_settings)
+        except Exception:
+            logger.warning("Lazy Qdrant reconnect attempt failed.")
+
     async def ping(self) -> dict[str, Any]:
+        await self._try_reconnect()
         if self.client is None:
             return {
                 "connected": False,
@@ -161,6 +173,8 @@ class QdrantManager:
                 )
             return
 
+        if self.client is None:
+            await self._try_reconnect()
         if self.client is None:
             raise RuntimeError("Qdrant client is not initialized.")
 
@@ -240,6 +254,8 @@ class QdrantManager:
         score_threshold: float | None = None,
     ) -> list[dict[str, Any]]:
         if self.client is None:
+            await self._try_reconnect()
+        if self.client is None:
             raise RuntimeError("Qdrant client is not initialized.")
 
         if not user_id or not workspace_id:
@@ -317,6 +333,8 @@ class QdrantManager:
         user_id: str,
         document_id: str,
     ) -> None:
+        if self.client is None:
+            await self._try_reconnect()
         if self.client is None:
             raise RuntimeError("Qdrant client is not initialized.")
 

@@ -151,3 +151,95 @@ def test_end_to_end_radar_activity_outline_and_isolation(
         client.post("/api/v1/radar/scan", json={"workspace_id": ws_id}).status_code
         == 404
     )
+
+
+@pytest.mark.asyncio
+async def test_qdrant_lazy_reconnect_recovers_after_failed_initial_connect(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from app.core.config import Settings
+
+    manager = QdrantManager()
+    settings = Settings(app_env="test", qdrant_use_memory=True)
+    attempts = 0
+
+    class FlakyClient:
+        async def get_collections(self):
+            nonlocal attempts
+            attempts += 1
+            if attempts == 1:
+                raise ConnectionError("Qdrant cluster is waking up")
+            return SimpleNamespace(collections=[])
+
+        async def collection_exists(self, _name: str) -> bool:
+            return True
+
+        async def get_collection(self, _name: str):
+            return SimpleNamespace(
+                config=SimpleNamespace(
+                    params=SimpleNamespace(
+                        vectors=SimpleNamespace(size=settings.embedding_dimension)
+                    )
+                )
+            )
+
+        async def create_payload_index(self, **_kwargs):
+            return None
+
+        async def close(self):
+            return None
+
+    monkeypatch.setattr("app.db.qdrant.AsyncQdrantClient", lambda **_kw: FlakyClient())
+
+    with pytest.raises(RuntimeError, match="Qdrant connection or collection initialization failed"):
+        await manager.connect(settings)
+    assert manager.client is None
+
+    status = await manager.ping()
+    assert status["connected"] is True
+    assert manager.client is not None
+    await manager.disconnect()
+
+
+def test_app_startup_survives_qdrant_outage(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path,
+) -> None:
+    from fastapi.testclient import TestClient
+    from app.core.config import Settings
+    from app.db import mongodb, qdrant
+    from app.main import create_app
+
+    settings = Settings(
+        app_env="test",
+        allow_dev_auth_fallback=True,
+        local_storage_path=tmp_path,
+    )
+
+    monkeypatch.setattr(mongodb.mongo_manager, "connect", AsyncMock(return_value=None))
+    monkeypatch.setattr(mongodb.mongo_manager, "disconnect", AsyncMock(return_value=None))
+    monkeypatch.setattr(
+        mongodb.mongo_manager,
+        "ping",
+        AsyncMock(return_value={"connected": True}),
+    )
+    monkeypatch.setattr(
+        qdrant.qdrant_manager,
+        "connect",
+        AsyncMock(side_effect=RuntimeError("Qdrant suspended")),
+    )
+    monkeypatch.setattr(qdrant.qdrant_manager, "disconnect", AsyncMock(return_value=None))
+    monkeypatch.setattr(
+        qdrant.qdrant_manager,
+        "ping",
+        AsyncMock(return_value={"connected": False, "error": "Qdrant client not initialized."}),
+    )
+
+    app = create_app(settings)
+    with TestClient(app) as test_client:
+        resp = test_client.get("/api/v1/health")
+        assert resp.status_code == 200
+        body = resp.json()
+        assert body["status"] == "degraded"
+        assert body["mongodb"]["connected"] is True
+        assert body["qdrant"]["connected"] is False

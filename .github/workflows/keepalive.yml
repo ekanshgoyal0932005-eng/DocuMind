@@ -1,0 +1,26 @@
+name: Keep DocuMind Clusters Alive
+
+on:
+  schedule:
+    # Ping every 12 hours so Qdrant Cloud Free Tier does not suspend after 7 days of inactivity
+    - cron: "0 */12 * * *"
+  workflow_dispatch:
+
+jobs:
+  ping-health:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Wake DocuMind API and ping MongoDB + Qdrant
+        run: |
+          for attempt in 1 2 3; do
+            echo "Health ping attempt $attempt..."
+            status=$(curl -sS -o /tmp/health.json -w "%{http_code}" --max-time 90 https://documind-api-hmr9.onrender.com/api/v1/health || true)
+            echo "HTTP status: $status"
+            cat /tmp/health.json || true
+            echo ""
+            if [ "$status" = "200" ]; then
+              exit 0
+            fi
+            sleep 15
+          done
+          exit 1

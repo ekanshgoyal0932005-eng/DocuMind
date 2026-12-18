@@ -32,7 +32,13 @@ def create_app(custom_settings: Settings | None = None) -> FastAPI:
             await mongo_manager.connect(settings)
             if mongo_manager.db is not None and settings.app_env != "test":
                 await recover_stale_documents(mongo_manager.db)
-            await qdrant_manager.connect(settings)
+            try:
+                await qdrant_manager.connect(settings)
+            except Exception:
+                logger.warning(
+                    "Qdrant unavailable at startup; continuing in degraded mode until Qdrant recovers.",
+                    exc_info=True,
+                )
             yield
         finally:
             await qdrant_manager.disconnect()
